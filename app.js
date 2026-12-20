@@ -722,79 +722,6 @@ async function importFiles(files) {
   renderAll();
 }
 
-/* 한 번만 쓰는 암호화 파일 가져오기: 주소 끝 #imp=파일&k=열쇠 (열쇠는 서버에 안 남아요) */
-async function hashImport() {
-  const h = new URLSearchParams(location.hash.slice(1)); const f = h.get('imp'), k = h.get('k');
-  if (h.get('photos') && k && !store.demo) return hashPhotos(h.get('photos').split(','), k);
-  if (!f || !k || !/^[\w.-]+$/.test(f) || store.demo) return;
-  history.replaceState(null, '', location.pathname);
-  openImport(); $('impProg').hidden = false; $('impTxt').textContent = '기록 파일 받는 중…';
-  try {
-    await new Promise(r => setTimeout(r, 4000)); // 기존 노트 목록을 먼저 받아서 중복을 건너뛰어요
-    const buf = new Uint8Array(await (await fetch('./' + f, { cache: 'no-store' })).arrayBuffer());
-    const raw = Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-    const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
-    const zip = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, key, buf.slice(12));
-    await importFiles([new File([zip], 'import.zip', { type: 'application/zip' })]);
-  } catch (e) { $('impTxt').textContent = '기록 파일을 열지 못했어요: ' + (e.message || e) }
-}
-
-/* 캡처에서 읽어 넣었던 '[캡처 속 글자]' 묶음을 지워요 */
-function stripOcr(html) {
-  if (!/\[캡처 속 글자\]/.test(html || '')) return html;
-  const doc = new DOMParser().parseFromString('<div id="r">' + html + '</div>', 'text/html'), r = doc.getElementById('r');
-  for (const d of [...r.querySelectorAll('div')]) {
-    if (!d.isConnected || d.textContent.trim() !== '[캡처 속 글자]') continue;
-    let n = d.nextElementSibling; d.remove();
-    while (n) { const nx = n.nextElementSibling, empty = !n.textContent.trim() && !n.querySelector('img'); n.remove(); if (empty) break; n = nx }
-  }
-  return r.innerHTML;
-}
-/* 이미 가져온 노트에 원래 사진을 다시 붙여요 (한 번만 쓰는 기능) */
-async function hashPhotos(files, k) {
-  if (!files.every(f => /^[\w.-]+$/.test(f))) return;
-  history.replaceState(null, '', location.pathname);
-  openImport(); $('impProg').hidden = false; const txt = $('impTxt'), bar = $('impBar');
-  txt.textContent = '사진 붙일 준비 중…';
-  try {
-    for (let i = 0; i < 40 && !S.loaded; i++) await new Promise(r => setTimeout(r, 500));
-    await new Promise(r => setTimeout(r, 2000));
-    const raw = Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-    const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
-    const idx = new Map(); for (const n of S.own.values()) idx.set((n.title || '').trim() + '|' + Math.floor((n.created || 0) / 1000), n);
-    let notes = 0, pics = 0, miss = 0, skip = 0, fi = 0;
-    for (const f of files) {
-      fi++; txt.textContent = `사진 묶음 ${fi}/${files.length} 받는 중…`;
-      const buf = new Uint8Array(await (await fetch('./' + f, { cache: 'no-store' })).arrayBuffer());
-      const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, key, buf.slice(12));
-      const recs = JSON.parse(new TextDecoder().decode(plainBuf));
-      let ri = 0;
-      for (const r of recs) {
-        ri++; bar.style.width = ((fi - 1 + ri / recs.length) / files.length * 100) + '%';
-        const n = idx.get((r.t || '').trim() + '|' + Math.floor((enDate(r.c) || 0) / 1000));
-        if (!n) { miss++; continue }
-        if (/data-evphotos/.test(n.html || '')) { skip++; continue }
-        txt.textContent = `사진 붙이는 중… 노트 ${notes + 1}개째 · 사진 ${pics}장`;
-        let add = `<div data-evphotos="1"><br></div><div><b>에버노트 사진 ${r.imgs.length}장</b></div>`;
-        for (const im of r.imgs) {
-          if (!/^data:image\/jpeg;base64,/.test(im.d)) continue;
-          const id = gid(); await store.put(P_IMG(), id, { data: im.d, w: im.w, h: im.h, created: Date.now() }); imgCache.set(P_IMG() + '/' + id, im.d); pics++;
-          add += `<img data-img="${id}" width="${im.w}" height="${im.h}"><div><br></div>`;
-        }
-        n.html = clean(stripOcr(n.html || '') + add); n.text = plain(n.html).slice(0, 20000);
-        if (!n.thumb && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(r.th || '')) n.thumb = r.th;
-        const ok = await persist('n', n); if (ok) notes++;
-        if (notes % 20 === 0) renderAll();
-      }
-    }
-    let cleaned = 0; // 사진 짝이 없는 노트에 남은 글자 묶음도 지워요
-    for (const n of S.own.values()) { if (!/\[캡처 속 글자\]/.test(n.html || '')) continue; n.html = clean(stripOcr(n.html)); n.text = plain(n.html).slice(0, 20000); if (await persist('n', n)) cleaned++ }
-    bar.style.width = '100%';
-    txt.textContent = `노트 ${notes}개에 사진 ${pics}장을 다시 붙였어요` + (skip ? ` · 이미 붙어 있던 ${skip}개는 건너뜀` : '') + (miss ? ` · 짝을 못 찾은 노트 ${miss}개` : '');
-    renderAll();
-  } catch (e) { txt.textContent = '사진을 붙이지 못했어요: ' + (e.message || e) }
-}
-
 /* ================= 백업 받기 (.enex) ================= */
 const xesc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
 const enStamp = t => new Date(t || Date.now()).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
@@ -918,7 +845,7 @@ function begin() {
   $('who').textContent = store.demo ? '미리보기 모드' : `로그아웃 (${me.email})`;
   if (store.demo) banner('미리보기 모드예요. 설정(config.js)을 마치기 전까지는 이 기기에만 저장돼요.');
   try { S.sort = localStorage.getItem('notejang.sort') || 'date' } catch (e) { } $('sort').value = S.sort;
-  renderAll(); renderEditor(); watchAll(); takeShared(); hashImport();
+  renderAll(); renderEditor(); watchAll(); takeShared();
 }
 const configured = firebaseConfig && firebaseConfig.apiKey && !/^여기에|YOUR/i.test(firebaseConfig.apiKey);
 const allowed = email => !FAMILY || !FAMILY.length || FAMILY.map(e => e.trim().toLowerCase()).includes(String(email || '').toLowerCase());
