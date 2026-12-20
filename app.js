@@ -308,7 +308,7 @@ function renderTimeline() {
     for (let m = 0; m < 12; m++) {
       const ms = inY.filter(x => x.d.getMonth() === m).sort((a, b) => a.d - b.d || (a.n.created || 0) - (b.n.created || 0));
       if (!ms.length) continue;
-      feed += `<section class="ymon"><button class="ymh" data-m="${m}"><b>${m + 1}월</b><span>기록 ${ms.length}개 · 자세히 ›</span></button><div class="yml">${ms.map(({ n, d }) => `<button class="yrow" data-id="${esc(n.id)}"><span class="yd${d.getDay() === 0 ? ' sun' : ''}">${d.getMonth() + 1}.${d.getDate()}(${WD[d.getDay()]})</span><span class="yt">${esc(yLabel(n))}</span>${(n.tags || []).slice(0, 2).map(t => `<em>#${esc(t)}</em>`).join('')}</button>`).join('')}</div></section>`;
+      feed += `<section class="ymon"><button class="ymh" data-m="${m}"><b>${m + 1}월</b><span>기록 ${ms.length}개 · 자세히 ›</span></button><div class="yml">${ms.map(({ n, d }) => `<button class="yrow" data-id="${esc(n.id)}"><span class="yd${d.getDay() === 0 ? ' sun' : ''}">${d.getMonth() + 1}.${d.getDate()}(${WD[d.getDay()]})</span>${yTitle(n)}${(n.tags || []).slice(0, 2).map(t => `<em>#${esc(t)}</em>`).join('')}</button>`).join('')}</div></section>`;
     }
     if (!inY.length) feed += `<div class="tempty">${Y}년에는 기록이 없어요</div>`;
   } else if (!days.length) feed += `<div class="tempty">${ws.length ? '찾는 내용이 든 기록이 없어요' : `${Y}년 ${M + 1}월에는 기록이 없어요`}</div>`;
@@ -333,6 +333,13 @@ function yLabel(n) {
   const body = (n.text || '').replace(DPRE, '').replace(/\s+/g, ' ').replace(/^[\s※*·\-<>]+/, '').trim();
   const t = rest.length >= 2 ? rest + (body && !body.startsWith(rest) ? ' — ' + body : '') : body;
   return (t || n.title || '제목 없음').slice(0, 90);
+}
+// 제목을 보여주고, 제목이 날짜뿐이면 본문 앞부분을 흐리게 보여줘요
+function yTitle(n) {
+  const rest = (n.title || '').replace(/^\s*\d{1,2}:\d{1,2}\s*\([월화수목금토일]\)/, '').replace(DPRE, '').replace(/^[\s<>()\-]+|[\s<>]+$/g, '').trim();
+  if (rest.length >= 2) return `<span class="yt"><b>${esc(rest)}</b></span>`;
+  const body = (n.text || '').replace(DPRE, '').replace(/\s+/g, ' ').replace(/^[\s※*·\-<>]+/, '').trim();
+  return `<span class="yt dim">${esc(body.slice(0, 60) || n.title || '제목 없음')}</span>`;
 }
 function applyMode() {
   const tl = S.view === 'timeline';
