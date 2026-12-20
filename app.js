@@ -678,6 +678,22 @@ async function importFiles(files) {
   renderAll();
 }
 
+/* 한 번만 쓰는 암호화 파일 가져오기: 주소 끝 #imp=파일&k=열쇠 (열쇠는 서버에 안 남아요) */
+async function hashImport() {
+  const h = new URLSearchParams(location.hash.slice(1)); const f = h.get('imp'), k = h.get('k');
+  if (!f || !k || !/^[\w.-]+$/.test(f) || store.demo) return;
+  history.replaceState(null, '', location.pathname);
+  openImport(); $('impProg').hidden = false; $('impTxt').textContent = '기록 파일 받는 중…';
+  try {
+    await new Promise(r => setTimeout(r, 4000)); // 기존 노트 목록을 먼저 받아서 중복을 건너뛰어요
+    const buf = new Uint8Array(await (await fetch('./' + f, { cache: 'no-store' })).arrayBuffer());
+    const raw = Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+    const zip = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, key, buf.slice(12));
+    await importFiles([new File([zip], 'import.zip', { type: 'application/zip' })]);
+  } catch (e) { $('impTxt').textContent = '기록 파일을 열지 못했어요: ' + (e.message || e) }
+}
+
 /* ================= 백업 받기 (.enex) ================= */
 const xesc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
 const enStamp = t => new Date(t || Date.now()).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
@@ -801,7 +817,7 @@ function begin() {
   $('who').textContent = store.demo ? '미리보기 모드' : `로그아웃 (${me.email})`;
   if (store.demo) banner('미리보기 모드예요. 설정(config.js)을 마치기 전까지는 이 기기에만 저장돼요.');
   try { S.sort = localStorage.getItem('notejang.sort') || 'date' } catch (e) { } $('sort').value = S.sort;
-  renderAll(); renderEditor(); watchAll(); takeShared();
+  renderAll(); renderEditor(); watchAll(); takeShared(); hashImport();
 }
 const configured = firebaseConfig && firebaseConfig.apiKey && !/^여기에|YOUR/i.test(firebaseConfig.apiKey);
 const allowed = email => !FAMILY || !FAMILY.length || FAMILY.map(e => e.trim().toLowerCase()).includes(String(email || '').toLowerCase());
