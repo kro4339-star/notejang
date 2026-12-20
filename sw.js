@@ -1,5 +1,5 @@
 // 앱 화면을 기기에 저장해 두어 인터넷이 느리거나 끊겨도 열리게 해요.
-const C = 'notejang-v5';
+const C = 'notejang-v6';
 const FILES = ['./', 'index.html', 'app.js', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES))); self.skipWaiting() });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k))))); self.clients.claim() });

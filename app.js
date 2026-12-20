@@ -264,23 +264,25 @@ function renderTimeline() {
   const Y = S.tlY, M = S.tlM, ws = words(S.tlQ);
   const inY = items.filter(x => x.d.getFullYear() === Y);
   const mc = Array(12).fill(0); inY.forEach(x => mc[x.d.getMonth()]++); const mx = Math.max(1, ...mc);
-  const list = ws.length ? items.filter(x => matches(x.n, ws)) : inY.filter(x => x.d.getMonth() === M);
+  const YV = M === -1 && !ws.length; // 1년 한눈에
+  const list = ws.length ? items.filter(x => matches(x.n, ws)) : YV ? [] : inY.filter(x => x.d.getMonth() === M);
   const byDay = {}; list.forEach(x => { (byDay[dkey(x.d)] = byDay[dkey(x.d)] || []).push(x) });
   const days = Object.keys(byDay).sort().reverse();
   // 달력
-  const first = new Date(Y, M, 1), nd = new Date(Y, M + 1, 0).getDate(), todayK = dkey(T);
-  const dc = {}; inY.filter(x => x.d.getMonth() === M).forEach(x => { const k = dkey(x.d); dc[k] = (dc[k] || 0) + 1 });
+  const CM = Math.max(0, M), first = new Date(Y, CM, 1), nd = new Date(Y, CM + 1, 0).getDate(), todayK = dkey(T);
+  const dc = {}; inY.filter(x => x.d.getMonth() === Math.max(0, M)).forEach(x => { const k = dkey(x.d); dc[k] = (dc[k] || 0) + 1 });
   let cal = WD.map(w => `<span class="wd">${w}</span>`).join('') + '<span class="c"></span>'.repeat(first.getDay());
-  for (let d = 1; d <= nd; d++) { const k = dkey(new Date(Y, M, d)), c = dc[k] || 0, td = k === todayK ? ' td' : ''; cal += c ? `<button class="${c >= 3 ? 'l3' : c === 2 ? 'l2' : ''}${td}" data-day="${k}" aria-label="${M + 1}월 ${d}일 기록 ${c}개">${d}</button>` : `<span class="c${td}">${d}</span>` }
+  for (let d = 1; d <= nd; d++) { const k = dkey(new Date(Y, CM, d)), c = dc[k] || 0, td = k === todayK ? ' td' : ''; cal += c ? `<button class="${c >= 3 ? 'l3' : c === 2 ? 'l2' : ''}${td}" data-day="${k}" aria-label="${CM + 1}월 ${d}일 기록 ${c}개">${d}</button>` : `<span class="c${td}">${d}</span>` }
   // 다가오는 일정
   const up = items.filter(x => x.d > T).sort((a, b) => a.d - b.d).slice(0, 5);
   const upHtml = up.length ? `<div class="box2"><h3>다가오는 일정</h3>${up.map(x => `<button class="up" data-id="${esc(x.n.id)}"><b>${esc(ago(x.d))}</b><span>${esc(`${x.d.getMonth() + 1}/${x.d.getDate()} `)}${esc(x.n.title || '제목 없음')}</span></button>`).join('')}</div>` : '';
   const side = `<aside class="tside">
     ${upHtml}
     <div class="ynav"><button class="ibtn" data-y="-1" aria-label="이전 해">${ICON.chevL}</button><b>${Y}년</b><button class="ibtn" data-y="1" aria-label="다음 해">${ICON.chev}</button></div>
+    <button class="yall${YV ? ' on' : ''}" data-m="-1">${Y}년 한눈에 보기 · 기록 ${inY.length}개</button>
     <div class="months">${mc.map((c, i) => `<button class="mb${c ? ' has' : ''}${i === M && !ws.length ? ' on' : ''}" data-m="${i}" aria-label="${i + 1}월 기록 ${c}개"><i style="height:${c ? Math.max(8, c / mx * 100) : 3}%"></i><span>${i + 1}</span></button>`).join('')}</div>
-    <div class="ynav"><span class="mstat"><b>${M + 1}월</b>기록 ${mc[M]}개 · 기록한 날 ${Object.keys(dc).length}일</span><span><button class="today caltog" data-act="cal">${S.calOpen ? '달력 접기' : '달력 보기'}</button><button class="today" data-act="today">오늘로</button></span></div>
-    <div class="cal">${cal}</div>
+    ${YV ? '' : `<div class="ynav"><span class="mstat"><b>${M + 1}월</b>기록 ${mc[M]}개 · 기록한 날 ${Object.keys(dc).length}일</span><span><button class="today caltog" data-act="cal">${S.calOpen ? '달력 접기' : '달력 보기'}</button><button class="today" data-act="today">오늘로</button></span></div>
+    <div class="cal">${cal}</div>`}
   </aside>`;
   let feed = '', lastM = '';
   if (ws.length) {
@@ -301,7 +303,15 @@ function renderTimeline() {
       feed = `<div class="re"><h3>오늘 다시 보기${caps.length > 1 ? '<button data-act="reshift">다른 것 보기</button>' : ''}</h3><button class="tc" data-id="${esc(x.id)}">${ii ? `<img class="big" data-img="${esc(ii)}" data-col="${esc(imgColOf(x))}" alt="">` : ''}<b>${esc(x.title || '제목 없음')}</b><span class="meta">${esc(nbName(noteNb(x)))} · ${esc(ago(dateOf(x)))} 저장</span></button></div>` + feed;
     }
   }
-  if (!days.length) feed += `<div class="tempty">${ws.length ? '찾는 내용이 든 기록이 없어요' : `${Y}년 ${M + 1}월에는 기록이 없어요`}</div>`;
+  if (YV) {
+    feed = `<div class="mhead">${Y}년 한눈에 보기</div>`;
+    for (let m = 0; m < 12; m++) {
+      const ms = inY.filter(x => x.d.getMonth() === m).sort((a, b) => a.d - b.d || (a.n.created || 0) - (b.n.created || 0));
+      if (!ms.length) continue;
+      feed += `<section class="ymon"><button class="ymh" data-m="${m}"><b>${m + 1}월</b><span>기록 ${ms.length}개 · 자세히 ›</span></button><div class="yml">${ms.map(({ n, d }) => `<button class="yrow" data-id="${esc(n.id)}"><span class="yd${d.getDay() === 0 ? ' sun' : ''}">${d.getMonth() + 1}.${d.getDate()}(${WD[d.getDay()]})</span><span class="yt">${esc(yLabel(n))}</span>${(n.tags || []).slice(0, 2).map(t => `<em>#${esc(t)}</em>`).join('')}</button>`).join('')}</div></section>`;
+    }
+    if (!inY.length) feed += `<div class="tempty">${Y}년에는 기록이 없어요</div>`;
+  } else if (!days.length) feed += `<div class="tempty">${ws.length ? '찾는 내용이 든 기록이 없어요' : `${Y}년 ${M + 1}월에는 기록이 없어요`}</div>`;
   days.forEach(k => {
     const d = parseKey(k);
     const mk = k.slice(0, 7); if (ws.length && mk !== lastM) { feed += `<div class="mhead">${d.getFullYear()}년 ${d.getMonth() + 1}월</div>`; lastM = mk }
@@ -312,9 +322,17 @@ function renderTimeline() {
       return `<button class="tc" data-id="${esc(n.id)}">${thumbTag(n)}<b>${hl(n.title || '제목 없음', ws)}</b><p>${hl(snippet(n.text, ws, 320), ws) || (im ? '' : '내용 없음')}</p><span class="meta">${ee ? `<em>~${ee.getMonth() + 1}.${ee.getDate()}까지</em>` : ''}${nb ? `<span>${esc(nb)}</span>` : ''}${n.shared && n.authorName ? `<span>${esc(n.authorName)}</span>` : ''}${im ? `<span>사진 ${im}장</span>` : ''}${(n.tags || []).slice(0, 4).map(t => `<em>#${esc(t)}</em>`).join('')}</span></button>`
     }).join('')}</div></section>`;
   });
-  B.classList.toggle('q', !!ws.length); B.classList.toggle('calopen', !!S.calOpen);
+  B.classList.toggle('q', !!ws.length); B.classList.toggle('calopen', !!S.calOpen); B.classList.toggle('yv', YV);
   B.innerHTML = side + `<div class="feed">${feed}</div>`;
   B.querySelectorAll('img.big[data-col]').forEach(img => loadImages({ querySelectorAll: () => [img] }, img.dataset.col));
+}
+// 제목이 날짜뿐이면 본문 앞부분을 보여줘요 (예: '4.3(월)' → 본문 첫 줄)
+const DPRE = /^\s*(?:\d{2,4}\s*[.년]\s*)?\d{1,2}\s*[.,월원윌]\s*\d{1,2}\s*일?\s*(?:[(<]\s*[월화수목금토일]\s*[)>]?)?\s*(?:~\s*(?:\d{1,2}\s*[.월]\s*)?\d{1,2}\s*일?\s*(?:[(<]\s*[월화수목금토일]\s*[)>]?)?)?\s*[-:,]?\s*/;
+function yLabel(n) {
+  const rest = (n.title || '').replace(DPRE, '').trim();
+  const body = (n.text || '').replace(DPRE, '').replace(/\s+/g, ' ').trim();
+  const t = rest.length >= 2 ? rest + (body && !body.startsWith(rest) ? ' — ' + body : '') : body;
+  return (t || n.title || '제목 없음').slice(0, 90);
 }
 function applyMode() {
   const tl = S.view === 'timeline';
@@ -336,6 +354,14 @@ function renderTags(n) {
   const frag = document.createDocumentFragment();
   (n.tags || []).forEach(t => { const s = document.createElement('span'); s.className = 'tag'; s.textContent = '#' + t; const b = document.createElement('button'); b.innerHTML = ICON.x; b.setAttribute('aria-label', t + ' 태그 빼기'); b.dataset.untag = t; s.appendChild(b); frag.appendChild(s) });
   box.insertBefore(frag, $('tagIn'));
+  renderCats(n);
+}
+const CATS = [['가족', '가족'], ['친구·모임', '모임'], ['회사·일', '일·업무'], ['건강', '건강·병원'], ['여행', '여행·나들이'], ['취미·운동', '운동·취미'], ['집·생활', '집·생활'], ['돈·계약', '돈·계약']];
+function renderCats(n) {
+  const box = $('cats'); if (!box) return;
+  const has = new Set(n.tags || []);
+  box.innerHTML = '<span class="cl">분류</span>' + CATS.map(([l, t]) => `<button class="cat${has.has(t) ? ' on' : ''}" data-cat="${esc(t)}" aria-pressed="${has.has(t)}">${esc(l)}</button>`).join('');
+  box.hidden = !!n.trashed;
 }
 function renderMeta(n) { $('meta').textContent = (n.shared && n.authorName ? n.authorName + ' 작성 · ' : '') + '고친 날 ' + fmtLong(n.updated) }
 function renderEditor() {
@@ -432,6 +458,12 @@ function cmd(c) {
 $('tbar').addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault() });
 $('tbar').addEventListener('click', e => { const b = e.target.closest('button[data-c]'); if (b) cmd(b.dataset.c) });
 
+$('cats').addEventListener('click', e => {
+  const b = e.target.closest('[data-cat]'); const n = S.notes.get(S.openId); if (!b || !n || n.trashed) return;
+  const t = b.dataset.cat, tags = n.tags || [];
+  n.tags = tags.includes(t) ? tags.filter(x => x !== t) : [...tags, t];
+  touch(n); renderTags(n); renderAll();
+});
 $('tagIn').addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ',') && !e.isComposing) { e.preventDefault(); addTag($('tagIn').value) }
   else if (e.key === 'Backspace' && !$('tagIn').value) { const n = S.notes.get(S.openId); if (n && n.tags && n.tags.length) { n.tags = n.tags.slice(0, -1); touch(n); renderTags(n); renderAll() } }
