@@ -739,6 +739,17 @@ async function hashImport() {
   } catch (e) { $('impTxt').textContent = '기록 파일을 열지 못했어요: ' + (e.message || e) }
 }
 
+/* 캡처에서 읽어 넣었던 '[캡처 속 글자]' 묶음을 지워요 */
+function stripOcr(html) {
+  if (!/\[캡처 속 글자\]/.test(html || '')) return html;
+  const doc = new DOMParser().parseFromString('<div id="r">' + html + '</div>', 'text/html'), r = doc.getElementById('r');
+  for (const d of [...r.querySelectorAll('div')]) {
+    if (!d.isConnected || d.textContent.trim() !== '[캡처 속 글자]') continue;
+    let n = d.nextElementSibling; d.remove();
+    while (n) { const nx = n.nextElementSibling, empty = !n.textContent.trim() && !n.querySelector('img'); n.remove(); if (empty) break; n = nx }
+  }
+  return r.innerHTML;
+}
 /* 이미 가져온 노트에 원래 사진을 다시 붙여요 (한 번만 쓰는 기능) */
 async function hashPhotos(files, k) {
   if (!files.every(f => /^[\w.-]+$/.test(f))) return;
@@ -770,12 +781,14 @@ async function hashPhotos(files, k) {
           const id = gid(); await store.put(P_IMG(), id, { data: im.d, w: im.w, h: im.h, created: Date.now() }); imgCache.set(P_IMG() + '/' + id, im.d); pics++;
           add += `<img data-img="${id}" width="${im.w}" height="${im.h}"><div><br></div>`;
         }
-        n.html = clean((n.html || '') + add);
+        n.html = clean(stripOcr(n.html || '') + add); n.text = plain(n.html).slice(0, 20000);
         if (!n.thumb && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(r.th || '')) n.thumb = r.th;
         const ok = await persist('n', n); if (ok) notes++;
         if (notes % 20 === 0) renderAll();
       }
     }
+    let cleaned = 0; // 사진 짝이 없는 노트에 남은 글자 묶음도 지워요
+    for (const n of S.own.values()) { if (!/\[캡처 속 글자\]/.test(n.html || '')) continue; n.html = clean(stripOcr(n.html)); n.text = plain(n.html).slice(0, 20000); if (await persist('n', n)) cleaned++ }
     bar.style.width = '100%';
     txt.textContent = `노트 ${notes}개에 사진 ${pics}장을 다시 붙였어요` + (skip ? ` · 이미 붙어 있던 ${skip}개는 건너뜀` : '') + (miss ? ` · 짝을 못 찾은 노트 ${miss}개` : '');
     renderAll();
