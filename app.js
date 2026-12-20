@@ -572,6 +572,11 @@ $('list').addEventListener('click', e => {
 $('q').addEventListener('input', e => { S.q = e.target.value; renderList() });
 $('sort').innerHTML = '<option value="date">기록 날짜순</option><option value="updated">최근 수정순</option><option value="created">최근 생성순</option><option value="title">제목순</option>';
 $('sort').addEventListener('change', e => { S.sort = e.target.value; try { localStorage.setItem('notejang.sort', S.sort) } catch (_) { } renderList() });
+$('brand').onclick = () => { // 로고를 누르면 처음 화면(이번 달 타임라인)으로
+  if (S.openId) { leaveNote(); S.openId = null; renderEditor() }
+  const t = new Date(); S.view = 'timeline'; S.tlY = t.getFullYear(); S.tlM = t.getMonth(); S.tlQ = ''; $('tq').value = '';
+  document.body.classList.remove('drawer'); setPane('list'); renderAll(); $('tscroll').scrollTop = 0;
+};
 $('newNote').onclick = newNote; $('fab').onclick = newNote; $('tlNew').onclick = newNote;
 $('openSide').onclick = $('openSide2').onclick = () => document.body.classList.add('drawer');
 $('scrim').onclick = () => document.body.classList.remove('drawer');
