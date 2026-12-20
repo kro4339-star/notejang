@@ -267,7 +267,7 @@ function renderTimeline() {
   const YV = M === -1 && !ws.length; // 1년 한눈에
   const list = ws.length ? items.filter(x => matches(x.n, ws)) : YV ? [] : inY.filter(x => x.d.getMonth() === M);
   const byDay = {}; list.forEach(x => { (byDay[dkey(x.d)] = byDay[dkey(x.d)] || []).push(x) });
-  const days = Object.keys(byDay).sort().reverse();
+  const days = Object.keys(byDay).sort(); if (ws.length) days.reverse(); // 달별은 1일부터, 검색은 최근부터
   // 달력
   const CM = Math.max(0, M), first = new Date(Y, CM, 1), nd = new Date(Y, CM + 1, 0).getDate(), todayK = dkey(T);
   const dc = {}; inY.filter(x => x.d.getMonth() === Math.max(0, M)).forEach(x => { const k = dkey(x.d); dc[k] = (dc[k] || 0) + 1 });
