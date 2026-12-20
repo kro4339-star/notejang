@@ -330,7 +330,7 @@ function renderTimeline() {
 const DPRE = /^\s*(?:\d{2,4}\s*[.년]\s*)?\d{1,2}\s*[.,월원윌]\s*\d{1,2}\s*일?\s*(?:[(<]\s*[월화수목금토일]\s*[)>]?)?\s*(?:~\s*(?:\d{1,2}\s*[.월]\s*)?\d{1,2}\s*일?\s*(?:[(<]\s*[월화수목금토일]\s*[)>]?)?)?\s*[-:,]?\s*/;
 function yLabel(n) {
   const rest = (n.title || '').replace(DPRE, '').trim();
-  const body = (n.text || '').replace(DPRE, '').replace(/\s+/g, ' ').trim();
+  const body = (n.text || '').replace(DPRE, '').replace(/\s+/g, ' ').replace(/^[\s※*·\-<>]+/, '').trim();
   const t = rest.length >= 2 ? rest + (body && !body.startsWith(rest) ? ' — ' + body : '') : body;
   return (t || n.title || '제목 없음').slice(0, 90);
 }
